@@ -4,14 +4,13 @@ import type { Action, Address, Ndr, Slot } from './domain.ts';
 import { groqInference, policyTopic, readAddress, readSlot, simpleIntent, stopRequested } from './intent.ts';
 import type { Infer } from './intent.ts';
 import { describe, formalGreeting, opener, reply } from './replies.ts';
-import { Store } from './store.ts';
-import type { Conversation } from './store.ts';
+import type { Conversation, RescueStore } from './store-core.ts';
 import { Tms, TmsError } from './tms.ts';
 
 const terminal = (row: Conversation) => ['resolved', 'closed', 'opted_out'].includes(row.status);
 type Options = { now?: () => number; remindIn?: number; handoffIn?: number; infer?: Infer; brands?: BrandPolicies };
 export class Rescue {
-  store: Store;
+  store: RescueStore;
   tms: Tms;
   private now: () => number;
   private remindIn: number;
@@ -22,7 +21,7 @@ export class Rescue {
   private pollRunning = false;
   private jobsRunning = false;
 
-  constructor(store: Store, tms: Tms, options: Options = {}) {
+  constructor(store: RescueStore, tms: Tms, options: Options = {}) {
     this.store = store;
     this.tms = tms;
     this.now = options.now ?? Date.now;
