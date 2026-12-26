@@ -1,0 +1,32 @@
+name: Publish Cloudflare adapter
+on:
+  push:
+    branches: [publish-cloudflare-adapter]
+    paths: ['.github/workflows/publish-cloudflare.yml']
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Verify the commits and deployable bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = reallymanya/delivery-ndr-reference
+          git bundle verify "$PWD/cloudflare-followup.bundle"
+          git fetch "$PWD/cloudflare-followup.bundle" refs/heads/main:refs/heads/cloudflare-verified
+          test "$(git rev-parse cloudflare-verified)" = 2a78ac9c61b345e391029915e1d0d86071ed6d37
+          test "$(git rev-parse origin/main)" = f5ba9c636b88ec62be1b0ea762dd9f104dfe6d4c
+          test "$(git rev-list --count origin/main..cloudflare-verified)" = 2
+          git worktree add --detach "$RUNNER_TEMP/cf-source" cloudflare-verified
+          cd "$RUNNER_TEMP/cf-source"
+          npm test
+          npx --yes wrangler@4.92.0 deploy --dry-run --outdir "$RUNNER_TEMP/cf-build"
+          git push origin refs/heads/cloudflare-verified:refs/heads/main
