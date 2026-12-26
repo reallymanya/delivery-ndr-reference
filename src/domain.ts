@@ -16,9 +16,15 @@ export type Ndr = {
 };
 
 export function languageOf(text: string, fallback: Language): Language {
+  const requested = text.match(/\b(?:reply|respond|speak|write)\s+in\s+(english|hindi|hinglish|tamil)\b/i)?.[1]?.toLowerCase();
+  if (requested === 'english') return 'en';
+  if (requested === 'hindi') return 'hi';
+  if (requested === 'hinglish') return 'hinglish';
+  if (requested === 'tamil') return 'ta';
   if (/[\u0B80-\u0BFF]/u.test(text)) return 'ta';
   if (/[\u0900-\u097F]/u.test(text)) return 'hi';
   if (/\b(haan|han|nahi|nahin|kal|parso|subah|shaam|bhai|ghar|galat|chahiye|sahi|paas|karo|karna|theek|dopehar)\b/i.test(text)) return 'hinglish';
+  if (/\b(?:please deliver|would like|can you|could you|my address|deliver tomorrow|the parcel|did not order)\b/i.test(text)) return 'en';
   return fallback;
 }
 

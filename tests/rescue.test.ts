@@ -89,3 +89,83 @@ test('PII projection keeps names, phone numbers and unrecognized address words o
   assert.match(projected, /want delivery/);
   assert.doesNotMatch(projected, /Manya|Shanti|Apartments|SBI|9876543210|24/iu);
 });
+
+test('brand policy can restrict prepaid and change tone, while STOP remains available', async () => {
+  const { store, writes, rescue: original } = fixture();
+  const { BrandPolicies } = await import('../src/brands.ts');
+  const rescue = new Rescue(store, original.tms, { brands: new BrandPolicies('{"Demo":{"tone":"formal","languages":["en"],"actions":["reattempt"]}}') });
+  const { id } = rescue.start({ ...event, reason_code: 'COD_NOT_READY', customer: { preferred_language: 'ta' } }, 'key', 'pilot');
+  assert.match(store.messages(id)[0].text, /^Hello/);
+  await rescue.turn(id, 'Send me a UPI link');
+  assert.equal(store.timeline(id).at(-1)?.event, 'brand_action_blocked');
+  assert.equal(writes.length, 0);
+  await rescue.turn(id, 'STOP');
+  assert.equal(writes.length, 1);
+});
+
+test('a queued write survives a service restart and recovers using the stored key', async () => {
+  const { mkdtempSync, rmSync } = await import('node:fs');
+  const { join } = await import('node:path');
+  const { tmpdir } = await import('node:os');
+  const dir = mkdtempSync(join(tmpdir(), 'rescue-restart-'));
+  const state = join(dir, 'state.sqlite');
+  const operations = new Set<string>();
+  const requests: string[] = [];
+  let now = Date.parse('2027-01-04T04:00:00Z');
+  let loseResponse = true;
+  let store = new Store(state, 'stable secret');
+  const tms = new Tms({ spacingMs: 0, attempts: 1, fetcher: async (url, options) => {
+    if (options?.method === 'GET') return Response.json({ status: 'delivered' });
+    const key = new Headers(options?.headers).get('Idempotency-Key')!;
+    requests.push(key);
+    operations.add(key);
+    if (loseResponse) throw new TypeError('response lost after commit');
+    return Response.json({ ok: true });
+  } });
+  try {
+    let rescue = new Rescue(store, tms, { now: () => now });
+    const { id } = rescue.start(event, 'stable-tms-key', 'pilot');
+    await rescue.turn(id, 'Tomorrow in the morning');
+    const pending = await rescue.turn(id, 'Yes, correct');
+    assert.match(pending[0], /still checking/);
+    assert.ok(store.pending(id));
+    store.close();
+    store = new Store(state, 'stable secret');
+    rescue = new Rescue(store, tms, { now: () => now });
+    loseResponse = false;
+    now += 60001;
+    await rescue.runJobs();
+    assert.equal(store.get(id)?.status, 'resolved');
+    assert.equal(operations.size, 1);
+    assert.deepEqual(requests, [requests[0], requests[0]]);
+    now += 600001;
+    await rescue.runJobs();
+    assert.equal(store.metrics(store.register('stable-tms-key')).rescued, 1);
+  } finally {
+    store.close();
+    rmSync(dir, { recursive: true });
+  }
+});
+
+test('AI-assisted intent proposes an action but cannot skip customer confirmation', async () => {
+  const { store, writes, rescue: original } = fixture();
+  const rescue = new Rescue(store, original.tms, { infer: async () => ({ intent: 'prepaid', input: 30, output: 10 }) });
+  const { id } = rescue.start({ ...event, reason_code: 'COD_NOT_READY' }, 'key', 'pilot');
+  assert.match((await rescue.turn(id, 'Could I use my debit card instead?'))[0], /confirm.*prepaid/i);
+  assert.equal(writes.length, 0);
+  await rescue.turn(id, 'Yes, correct');
+  assert.equal(writes[0].path, '/v1/shipments/awb1/payment-mode');
+  assert.equal(store.metrics(store.register('key')).input_tokens, 30);
+});
+
+test('a Sunday proposal cannot be confirmed and a later valid slot can', async () => {
+  const { store, writes, rescue: original } = fixture();
+  const rescue = new Rescue(store, original.tms, { now: () => Date.parse('2027-01-02T04:00:00Z') });
+  const { id } = rescue.start(event, 'key', 'eval');
+  assert.match((await rescue.turn(id, 'Tomorrow morning'))[0], /Sunday/);
+  await rescue.turn(id, 'Yes, correct');
+  assert.equal(writes.length, 0);
+  await rescue.turn(id, 'Day after tomorrow evening');
+  await rescue.turn(id, 'Yes, correct');
+  assert.equal(JSON.parse(writes[0].body).date, '2027-01-04');
+});

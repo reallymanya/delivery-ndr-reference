@@ -34,13 +34,13 @@ for (const [code, label] of Object.entries(reasons)) {
 }
 function metrics(data) {
   const count = Number(data.contacted || 0);
-  const recovery = Number(data.recovery_actions || 0);
+  const rescued = Number(data.rescued || 0);
   const elapsed = data.median_ms == null ? '—' : Math.round(data.median_ms / 60000) + ' min';
   const labels = [
     ['Contacted', count, data.contacted_in_30m + ' within 30 min of failed attempt'],
     ['Resolved', data.resolved, 'TMS accepted the outcome'],
-    ['Recovery rate', count ? (100 * recovery / count).toFixed(1) + '%' : '—', recovery + ' accepted recovery actions'],
-    ['Median time to resolve', elapsed, 'From case creation to TMS confirmation']
+    ['Rescued', count ? (100 * rescued / count).toFixed(1) + '%' : '—', rescued + ' delivered · ' + data.recovery_actions + ' accepted recovery actions'],
+    ['Median time to resolve', elapsed, 'From failed attempt to TMS confirmation']
   ];
   byId('metrics').replaceChildren(...labels.map(([label, value, description]) => {
     const card = el('article', null, 'metric');

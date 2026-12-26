@@ -19,6 +19,7 @@ export class TmsError extends Error {
 export class Tms {
   private options: Required<Options>;
   private available = new Map<string, number>();
+  private inFlight = new Map<string, Promise<unknown>>();
 
   constructor(options: Options = {}) {
     this.options = {
@@ -29,7 +30,14 @@ export class Tms {
     };
   }
 
-  private async call(key: string, path: string, body?: Action['body'], operationId?: string): Promise<unknown> {
+  private call(key: string, path: string, body?: Action['body'], operationId?: string): Promise<unknown> {
+    const previous = this.inFlight.get(key) ?? Promise.resolve();
+    const request = previous.catch(() => {}).then(() => this.send(key, path, body, operationId));
+    this.inFlight.set(key, request);
+    return request.finally(() => { if (this.inFlight.get(key) === request) this.inFlight.delete(key); });
+  }
+
+  private async send(key: string, path: string, body?: Action['body'], operationId?: string): Promise<unknown> {
     const { baseUrl, fetcher, now, sleep, spacingMs, attempts } = this.options;
     for (let attempt = 0; attempt < attempts; attempt++) {
       const due = Math.max(now(), this.available.get(key) ?? 0);
@@ -53,7 +61,8 @@ export class Tms {
       if (response?.ok) {
         try {
           const raw = await response.text();
-          return raw ? JSON.parse(raw) : null;
+          if (!raw || (body && !response.headers.get('content-type')?.includes('json'))) return null;
+          return JSON.parse(raw);
         } catch {
           // An interrupted response body is also ambiguous.
         }
@@ -75,10 +84,11 @@ export class Tms {
     const query = new URLSearchParams({ status: 'open', page: String(page), per_page: '50' });
     if (awb) query.set('awb', awb);
     const data = await this.call(key, '/v1/ndr?' + query) as Record<string, unknown> | null;
-    const events = Array.isArray(data) ? data : data?.events ?? data?.data ?? data?.items ?? data?.ndrs ?? data?.results;
-    const items = Array.isArray(events) ? events : (events as Record<string, unknown> | undefined)?.events;
+    const events = Array.isArray(data) ? data : data?.events ?? data?.data ?? data?.items ?? data?.ndrs ?? data?.ndr ?? data?.ndr_events ?? data?.results;
+    const nested = events as Record<string, unknown> | undefined;
+    const items = Array.isArray(events) ? events : nested?.events ?? nested?.items ?? nested?.ndrs;
     if (!Array.isArray(items) || items.some(item => typeof item?.awb !== 'string' || typeof item?.ndr_id !== 'string' || typeof item?.reason_code !== 'string')) throw new Error('Unexpected TMS NDR feed format');
-    const next = Number(data?.next_page ?? (data?.pagination as Record<string, unknown> | undefined)?.next_page);
+    const next = Number(data?.next_page ?? nested?.next_page ?? (data?.pagination as Record<string, unknown> | undefined)?.next_page);
     return { events: items as Ndr[], next: Number.isInteger(next) && next > page ? next : null };
   }
 

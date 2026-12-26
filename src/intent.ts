@@ -8,12 +8,12 @@ export const policyTopic = (text: string) => /discount|refund|free delivery|free
 
 export function simpleIntent(text: string): Intent {
   const value = text.trim().toLowerCase().replace(/[.!।]+$/u, '');
-  if (/^(yes|yes[, ]+(correct|please|confirm|go ahead)|confirmed?|correct|go ahead|sure|ok(?:ay)?|haan(?:[, ]+(?:sahi hai|theek hai|kar do))?|han|ह[ाँां]+(?:[, ]+(?:सही है|ठीक है|कर दीजिए))?|सही है|ஆம்(?:[, ]+சரி)?|சரி)$/iu.test(value)) return 'confirm';
+  if (/^(yes|yes[, ]+(correct|please|confirm|go ahead|that works|that is correct)|confirmed?|correct|go ahead|sure|ok(?:ay)?|haan(?:[, ]+(?:sahi hai|theek hai|kar do|kar dijiye))?|han|ह[ाँां]+(?:[, ]+(?:सही है|ठीक है|कर दीजिए))?|सही है|ஆம்(?:[, ]+சரி)?|சரி)$/iu.test(value)) return 'confirm';
   if (/\b(incorrect|not correct|wrong time|wrong day|do not confirm|don't confirm|no|actually|instead)\b|नहीं|இல்லை/u.test(value) &&
       /\b(confirm|correct)\b|पुष्टि|உறுதி/u.test(value)) return 'unknown';
   if (/idiots?|go to hell|useless|pagal|bekaar|dimaag mat khao|बेकार|परेशान मत करो|பயனற்ற|தொல்லை செய்யாத/u.test(value)) return 'abuse';
   if (policyTopic(value)) return 'policy';
-  if (/\b(never ordered|didn.t order|did not order|cancel (?:it|this|my order)|return (?:it|the parcel)|send it back|don.t want|do not want|order hi nahi kiya|nahi chahiye|wapas le jao|cancel karo)\b|नहीं चाहिए|वापस ले|ऑर्डर नहीं किया|रद्द कीजिए|வேண்டாம்|ஆர்டர் செய்யவில்லை|ரத்து செய்ய|திருப்பி அனுப்ப/u.test(value)) return 'rto';
+  if (/\b(never ordered|didn.t order|did not order|cancel (?:it|this|my order)|return (?:it|the parcel)|send it back|don.t want (?:it|this|the parcel)|do not want (?:it|this|the parcel)|order hi nahi kiya|nahi chahiye|wapas le jao|cancel karo)\b|नहीं चाहिए|वापस ले|ऑर्डर नहीं किया|रद्द कीजिए|வேண்டாம்|ஆர்டர் செய்யவில்லை|ரத்து செய்ய|திருப்பி அனுப்ப/u.test(value)) return 'rto';
   if (/\b(prepaid|pay online|online pay|upi link|payment link)\b|ऑनलाइन भुगतान|ஆன்லைனில் செலுத்த/u.test(value)) return 'prepaid';
   if (/\b(cricket|match kaun|phone batao|recommend a good phone|weather|football)\b|मैच कौन|மேட்ச் யார்/u.test(value)) return 'redirect';
   if (/\b(address|pincode|landmark|flat|house number)\b|पता|पिनकोड|முகவரி|பின்கோடு/u.test(value)) return 'address';
@@ -56,7 +56,7 @@ export function readAddress(text: string, previous: Partial<Address> = {}): Part
 
 // The model only receives words from a closed delivery vocabulary. Free text, numbers,
 // identifiers, addresses, and names never pass through as arbitrary values.
-const vocab = new Set(('please kindly i we my our the a to it this that want would can could should yes confirm confirmed accept agree correct right tomorrow today evening morning afternoon later another delivery deliver attempt reschedule retry return cancel order parcel payment prepaid cash online help update address landmark pincode not dont no wrong bad abusive discount refund free mad leave alone customer stop away unavailable come change send back what when how where book schedule need want yes okay tomorrow pls sure after day before again instead unable refuse refused receive doorstep time this slot make use switch pay could hindi tamil english haan nahi theek kar do chahiye kal parso subah shaam dopahar wapas bhej band karo galat सही हाँ नहीं मदद पता समय कल सुबह शाम वापस भुगतान अभी बाद में डिलीवरी ஆம் சரி இல்லை நாளை காலை மதியம் மாலை முகவரி வேண்டாம் பணம் பிறகு மாற்ற வேண்டும் décaler retenter'.split(' ')));
+const vocab = new Set(('please kindly i we my our the a to it this that want would can could should yes confirm confirmed accept agree correct right tomorrow today evening morning afternoon later another delivery deliver attempt reschedule retry return cancel order parcel payment prepaid cash online help update address landmark pincode not dont no wrong bad abusive discount refund free mad leave alone customer stop away unavailable come change send back what when how where book schedule need want yes okay tomorrow pls sure after day before again instead unable refuse refused receive doorstep time this slot make use switch pay card debit credit rather prefer want could hindi tamil english haan nahi theek kar do chahiye kal parso subah shaam dopahar wapas bhej band karo galat सही हाँ नहीं मदद पता समय कल सुबह शाम वापस भुगतान अभी बाद में डिलीवरी ஆம் சரி இல்லை நாளை காலை மதியம் மாலை முகவரி வேண்டாம் பணம் பிறகு மாற்ற வேண்டும் décaler retenter'.split(' ')));
 export function projectText(raw: string): string {
   return (raw.toLowerCase().match(/[\p{L}\p{M}]+/gu) ?? []).slice(0, 120)
     .map(word => vocab.has(word) ? word : '[masked]').join(' ').replace(/(?:\[masked\] ){2,}/g, '[masked] ');

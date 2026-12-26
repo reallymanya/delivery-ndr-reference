@@ -8,7 +8,7 @@ export type Conversation = {
   brand: string; reason: Ndr['reason_code']; language: Language; city: string; status: State;
   created_at: number; attempted_at: number; contacted_at: number;
   reminder_at: number; reminded_at: number | null; customer_at: number | null;
-  resolved_at: number | null; outcome: string | null; draft: string | null;
+  resolved_at: number | null; outcome: string | null; delivered_at: number | null; delivery_check_at: number | null; draft: string | null;
   draft_address: string | null; draft_slot: string | null;
 };
 type Operation = { id: string; conversation_id: string; action: string; state: 'pending' | 'applied' | 'rejected'; next_at: number };
@@ -34,7 +34,7 @@ export class Store {
         language TEXT NOT NULL, city TEXT NOT NULL, status TEXT NOT NULL,
         created_at INTEGER NOT NULL, attempted_at INTEGER NOT NULL, contacted_at INTEGER NOT NULL,
         reminder_at INTEGER NOT NULL, reminded_at INTEGER, customer_at INTEGER, resolved_at INTEGER,
-        outcome TEXT, draft TEXT, draft_address TEXT, draft_slot TEXT,
+        outcome TEXT, delivered_at INTEGER, delivery_check_at INTEGER, draft TEXT, draft_address TEXT, draft_slot TEXT,
         UNIQUE (tenant, ndr_id, lane)
       );
       CREATE INDEX IF NOT EXISTS case_due ON conversations(lane,status,reminder_at);
@@ -55,6 +55,11 @@ export class Store {
         conversation_id TEXT NOT NULL, input_tokens INTEGER NOT NULL, output_tokens INTEGER NOT NULL
       );
     `);
+    const columns = this.db.prepare('PRAGMA table_info(conversations)').all().map(column => column.name);
+    for (const column of ['delivered_at', 'delivery_check_at']) {
+      if (!columns.includes(column)) this.db.exec('ALTER TABLE conversations ADD COLUMN ' + column + ' INTEGER');
+    }
+    this.db.exec('CREATE INDEX IF NOT EXISTS delivery_check_due ON conversations(lane, delivery_check_at)');
   }
   close() { this.db.close(); }
   atomic<T>(fn: () => T): T {
@@ -115,7 +120,7 @@ export class Store {
   get(id: string): Conversation | undefined {
     return this.db.prepare('SELECT * FROM conversations WHERE id=?').get(id) as Conversation | undefined;
   }
-  update(id: string, values: Partial<Pick<Conversation, 'status' | 'language' | 'customer_at' | 'reminded_at' | 'reminder_at' | 'resolved_at' | 'outcome' | 'draft' | 'draft_address' | 'draft_slot'>>) {
+  update(id: string, values: Partial<Pick<Conversation, 'status' | 'language' | 'customer_at' | 'reminded_at' | 'reminder_at' | 'resolved_at' | 'outcome' | 'delivered_at' | 'delivery_check_at' | 'draft' | 'draft_address' | 'draft_slot'>>) {
     const pairs = Object.entries(values) as [string, Value][];
     this.db.prepare('UPDATE conversations SET ' + pairs.map(([key]) => key + '=?').join(',') + ' WHERE id=?')
       .run(...pairs.map(([, value]) => value), id);
@@ -131,6 +136,12 @@ export class Store {
   }
   timeline(id: string) {
     return this.db.prepare('SELECT event,detail,at FROM timeline WHERE conversation_id=? ORDER BY seq').all(id) as Audit[];
+  }
+  shipmentTimeline(row: Conversation) {
+    return this.db.prepare(`SELECT timeline.event,timeline.detail,timeline.at FROM timeline
+      JOIN conversations ON conversations.id=timeline.conversation_id
+      WHERE conversations.tenant=? AND conversations.awb=? AND conversations.lane=? ORDER BY timeline.seq`)
+      .all(row.tenant, row.awb, row.lane) as Audit[];
   }
   suppressed(tenant: string, contact: string) {
     return Boolean(this.db.prepare('SELECT 1 FROM opt_outs WHERE tenant=? AND contact=?').get(tenant, contact));
@@ -157,6 +168,9 @@ export class Store {
   reminderDue(now: number, lane: Conversation['lane']) {
     return this.db.prepare("SELECT id FROM conversations WHERE lane=? AND status='active' AND customer_at IS NULL AND reminder_at<=? ORDER BY reminder_at LIMIT 100").all(lane, now) as { id: string }[];
   }
+  deliveryChecksDue(now: number) {
+    return this.db.prepare("SELECT id FROM conversations WHERE lane='pilot' AND delivery_check_at<=? AND delivered_at IS NULL ORDER BY delivery_check_at LIMIT 3").all(now) as { id: string }[];
+  }
   list(tenant: string, status: string, reason: string, language: string, query: string, page = 1) {
     return this.db.prepare(`SELECT id,awb,brand,reason,language,status,outcome,created_at FROM conversations
       WHERE tenant=? AND lane='pilot' AND (?='' OR status=?) AND (?='' OR reason=?)
@@ -167,15 +181,21 @@ export class Store {
     const row = this.db.prepare(`SELECT count(*) AS total,
       count(CASE WHEN contacted_at>0 THEN 1 END) AS contacted,
       count(CASE WHEN resolved_at IS NOT NULL THEN 1 END) AS resolved,
+      count(CASE WHEN delivered_at IS NOT NULL THEN 1 END) AS rescued,
       count(CASE WHEN outcome IN ('reattempt','address','payment-mode') THEN 1 END) AS recovery_actions,
       count(CASE WHEN contacted_at>0 AND contacted_at-attempted_at BETWEEN 0 AND 1800000 THEN 1 END) AS contacted_in_30m
       FROM conversations WHERE tenant=? AND lane='pilot'`).get(tenant)!;
-    const times = this.db.prepare("SELECT resolved_at-created_at AS elapsed FROM conversations WHERE tenant=? AND lane='pilot' AND resolved_at IS NOT NULL ORDER BY elapsed").all(tenant).map(x => Number(x.elapsed));
+    const times = this.db.prepare("SELECT max(0,resolved_at-attempted_at) AS elapsed FROM conversations WHERE tenant=? AND lane='pilot' AND resolved_at IS NOT NULL ORDER BY elapsed").all(tenant).map(x => Number(x.elapsed));
     const middle = Math.floor(times.length / 2);
     const median_ms = !times.length ? null : times.length % 2 ? times[middle] : (times[middle - 1] + times[middle]) / 2;
     const usage = this.db.prepare(`SELECT coalesce(sum(input_tokens),0) AS input_tokens, coalesce(sum(output_tokens),0) AS output_tokens
       FROM model_usage JOIN conversations ON conversations.id=model_usage.conversation_id WHERE tenant=? AND lane='pilot'`).get(tenant);
-    return { ...row, median_ms, ...usage };
+    return {
+      total: Number(row.total), contacted: Number(row.contacted), resolved: Number(row.resolved),
+      rescued: Number(row.rescued), recovery_actions: Number(row.recovery_actions),
+      contacted_in_30m: Number(row.contacted_in_30m), median_ms,
+      input_tokens: Number(usage?.input_tokens ?? 0), output_tokens: Number(usage?.output_tokens ?? 0)
+    };
   }
   usage(id: string, input: number, output: number) {
     this.db.prepare('INSERT INTO model_usage VALUES (?,?,?)').run(id, input, output);

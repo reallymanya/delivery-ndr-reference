@@ -1,18 +1,15 @@
+import { BrandPolicies } from './brands.ts';
 import { allowedDate, languageOf } from './domain.ts';
-import type { Action, Address, Language, Ndr, Slot } from './domain.ts';
+import type { Action, Address, Ndr, Slot } from './domain.ts';
 import { groqInference, policyTopic, readAddress, readSlot, simpleIntent, stopRequested } from './intent.ts';
 import type { Infer } from './intent.ts';
-import { describe, opener, reply } from './replies.ts';
+import { describe, formalGreeting, opener, reply } from './replies.ts';
 import { Store } from './store.ts';
 import type { Conversation } from './store.ts';
 import { Tms, TmsError } from './tms.ts';
 
-const activeLanguages: Language[] = ['en', 'hi', 'hinglish', 'ta'];
-const actionsByBrand: Record<string, Action['kind'][]> = {
-  'Pilot: COD only': ['address', 'reattempt', 'rto', 'opt-out']
-};
 const terminal = (row: Conversation) => ['resolved', 'closed', 'opted_out'].includes(row.status);
-type Options = { now?: () => number; remindIn?: number; handoffIn?: number; infer?: Infer };
+type Options = { now?: () => number; remindIn?: number; handoffIn?: number; infer?: Infer; brands?: BrandPolicies };
 export class Rescue {
   store: Store;
   tms: Tms;
@@ -20,6 +17,7 @@ export class Rescue {
   private remindIn: number;
   private handoffIn: number;
   private infer: Infer;
+  private brands: BrandPolicies;
   private locks = new Map<string, Promise<unknown>>();
   private pollRunning = false;
   private jobsRunning = false;
@@ -31,11 +29,13 @@ export class Rescue {
     this.remindIn = options.remindIn ?? 15 * 60 * 1000;
     this.handoffIn = options.handoffIn ?? 15 * 60 * 1000;
     this.infer = options.infer ?? groqInference();
+    this.brands = options.brands ?? new BrandPolicies();
   }
   start(event: Ndr, key: string, lane: Conversation['lane']) {
     const preferred = event.customer?.preferred_language;
-    const language = activeLanguages.includes(preferred as Language) ? preferred as Language : 'en';
-    return this.store.start(event, key, lane, language, opener(language, event.reason_code), this.now(), this.remindIn);
+    const language = this.brands.language(event.brand, preferred);
+    const greeting = this.brands.get(event.brand).tone === 'formal' ? formalGreeting(language) : '';
+    return this.store.start(event, key, lane, language, greeting + opener(language, event.reason_code), this.now(), this.remindIn);
   }
 
   async poll(key: string) {
@@ -77,7 +77,7 @@ export class Rescue {
     return this.locked(initial, async () => {
       const row = this.store.get(id)!;
       const now = this.now();
-      const language = languageOf(text, row.language);
+      const language = this.brands.language(row.brand, languageOf(text, row.language));
       const stop = stopRequested(text);
       if (row.status === 'opted_out' || (!stop && this.store.suppressed(row.tenant, row.contact))) return [];
       if (!stop && terminal(row)) return [];
@@ -128,8 +128,11 @@ export class Rescue {
         if (inference) {
           this.store.usage(id, inference.input, inference.output);
           this.store.audit(id, 'model_intent', inference.intent, now);
-          // Model classifications can guide a question. Prepaid and return require a clear local signal.
-          intent = ['prepaid', 'rto', 'abuse'].includes(inference.intent) ? 'unknown' : inference.intent;
+          // A proposal still requires a relevant customer signal and separate local confirmation.
+          const supported = inference.intent === 'prepaid' ? /pay|card|online|upi|भुगतान|செலுத்த/iu.test(text)
+            : inference.intent === 'rto' ? /return|cancel|ordered|refuse|वापस|रद्द|திருப்பி|ரத்து/iu.test(text)
+            : inference.intent !== 'abuse';
+          if (supported) intent = inference.intent;
         }
       }
       if (draft) this.store.update(id, { draft: null });
@@ -177,13 +180,13 @@ export class Rescue {
   }
 
   private propose(row: Conversation, action: Action) {
-    if (actionsByBrand[row.brand] && !actionsByBrand[row.brand].includes(action.kind)) return this.say(row.id, reply(row.language, 'redirect'), 'brand_action_blocked');
+    if (!this.brands.action(row.brand, action.kind)) return this.say(row.id, reply(row.language, 'redirect'), 'brand_action_blocked');
     this.store.update(row.id, { draft: JSON.stringify(action) });
     this.store.audit(row.id, 'action_proposed', action.kind, this.now());
     return this.say(row.id, reply(row.language, 'confirm') + ' ' + describe(row.language, action), 'confirmation_requested');
   }
 
-  private async flush(row: Conversation): Promise<string[]> {
+  private async flush(row: Conversation, showPending = true): Promise<string[]> {
     const op = this.store.pending(row.id);
     if (!op) return [];
     const action = JSON.parse(op.action) as Action;
@@ -206,6 +209,7 @@ export class Rescue {
         this.store.audit(row.id, rejected ? 'write_rejected' : 'write_pending', action.kind + (code ? ' HTTP ' + code : ''), now);
         if (action.kind === 'opt-out') return [];
         if (rejected) this.store.update(row.id, { status: 'human' });
+        if (!rejected && !showPending) return [];
         return this.say(row.id, reply(row.language, rejected ? 'rejected' : 'pending'), 'write_status_reported', now);
       });
     }
@@ -214,7 +218,10 @@ export class Rescue {
       this.store.finish(op.id, 'applied', now);
       this.store.audit(row.id, 'write_applied', action.kind, now);
       if (action.kind === 'opt-out') return [];
-      this.store.update(row.id, { status: 'resolved', outcome: action.kind, resolved_at: now });
+      this.store.update(row.id, {
+        status: 'resolved', outcome: action.kind, resolved_at: now,
+        delivery_check_at: row.lane === 'pilot' && action.kind !== 'rto' ? now + 600000 : null
+      });
       return this.say(row.id, reply(row.language, 'success') + ' ' + describe(row.language, action), 'resolution_sent', now);
     });
   }
@@ -242,11 +249,37 @@ export class Rescue {
       }
       for (const { id } of this.store.pendingDue(now)) {
         const row = this.store.get(id)!;
-        await this.locked(row, async () => { const op = this.store.pending(id); if (op && op.next_at <= now) await this.flush(this.store.get(id)!); });
+        await this.locked(row, async () => { const op = this.store.pending(id); if (op && op.next_at <= now) await this.flush(this.store.get(id)!, false); });
+      }
+      if (lane === 'pilot') {
+        for (const { id } of this.store.deliveryChecksDue(now)) await this.checkDelivery(this.store.get(id)!, now);
       }
     } finally {
       this.jobsRunning = false;
     }
+  }
+
+  private async checkDelivery(row: Conversation, now: number) {
+    try {
+      const snapshot = await this.tms.shipment(this.store.key(row.tenant), row.awb) as {
+        status?: string; shipment?: { status?: string }; data?: { status?: string };
+      } | null;
+      const status = (snapshot?.status ?? snapshot?.shipment?.status ?? snapshot?.data?.status ?? '').toLowerCase();
+      if (status === 'delivered') {
+        this.store.atomic(() => {
+          this.store.update(row.id, { delivered_at: now, delivery_check_at: null });
+          this.store.audit(row.id, 'delivery_verified', 'TMS reports delivered', now);
+        });
+        return;
+      }
+      if (['rto', 'returned', 'rto_delivered', 'returned_to_origin'].includes(status) || now - row.created_at > 14 * 86400000) {
+        this.store.update(row.id, { delivery_check_at: null });
+        return;
+      }
+    } catch {
+      // A later check can still observe delivery. The accepted rescue action remains recorded.
+    }
+    this.store.update(row.id, { delivery_check_at: now + 3600000 });
   }
 
   async takeover(id: string): Promise<boolean> {

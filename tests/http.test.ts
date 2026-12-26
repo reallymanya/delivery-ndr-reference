@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Readable } from 'node:stream';
+import type { Ndr } from '../src/domain.ts';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createApp } from '../src/server.ts';
 import { Rescue } from '../src/rescue.ts';
@@ -10,7 +11,7 @@ import { Tms } from '../src/tms.ts';
 test('grader and pilot HTTP flows are isolated and share the same workflow', async t => {
   const store = new Store(':memory:', 'test secret');
   const writeLog: unknown[] = [];
-  const event = {
+  const event: Ndr = {
     ndr_id: 'n01', awb: 'AWB-01', brand: 'Test brand', reason_code: 'CUSTOMER_REFUSED',
     attempted_at: '2027-01-04T04:00:00Z', customer: { preferred_language: 'en' }, address: { city: 'Chennai' }
   };

@@ -108,3 +108,7 @@ export function describe(language: Language, action: Action) {
     case 'opt-out': return reply(language, 'stop');
   }
 }
+
+export function formalGreeting(language: Language) {
+  return { en: 'Hello. ', hi: 'नमस्कार। ', hinglish: 'Namaste. ', ta: 'வணக்கம். ' }[language];
+}

@@ -4,6 +4,7 @@ import { readFileSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { timingSafeEqual } from 'node:crypto';
+import { BrandPolicies } from './brands.ts';
 import { Tms, TmsError } from './tms.ts';
 import { Store } from './store.ts';
 import { Rescue, runAutomation } from './rescue.ts';
@@ -97,7 +98,7 @@ export function createApp(rescue: Rescue, settings: Settings) {
         if (row?.tenant !== tenant || row?.lane !== 'pilot') throw new HttpError(404, 'Case not found.');
         if (method === 'GET' && !match![2]) {
           const { awb, brand, reason, language, status, outcome, created_at } = row;
-          return json(res, { case: { id: row.id, awb, brand, reason, language, status, outcome, created_at }, messages: store.messages(row.id), timeline: store.timeline(row.id) });
+          return json(res, { case: { id: row.id, awb, brand, reason, language, status, outcome, created_at }, messages: store.messages(row.id), timeline: store.shipmentTimeline(row) });
         }
         if (method === 'POST' && match![2] === 'takeover') {
           if (!await rescue.takeover(row.id)) throw new HttpError(409, 'This case is closed or has a pending TMS update.');
@@ -156,6 +157,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   const tms = new Tms({ baseUrl: env.TMS_BASE_URL ?? 'https://d2fx6o52qv8n2b.cloudfront.net' });
   const rescue = new Rescue(store, tms, {
     infer: groqInference(env.GROQ_API_KEY, env.GROQ_MODEL),
+    brands: new BrandPolicies(env.BRAND_POLICIES_JSON),
     remindIn: Math.max(5000, Number(env.REMINDER_MS) || 900000),
     handoffIn: Math.max(5000, Number(env.HANDOFF_MS) || 900000)
   });
