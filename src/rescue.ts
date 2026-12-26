@@ -1,6 +1,6 @@
 import { allowedDate, languageOf } from './domain.ts';
 import type { Action, Address, Language, Ndr, Slot } from './domain.ts';
-import { groqInference, readAddress, readSlot, simpleIntent, stopRequested } from './intent.ts';
+import { groqInference, policyTopic, readAddress, readSlot, simpleIntent, stopRequested } from './intent.ts';
 import type { Infer } from './intent.ts';
 import { describe, opener, reply } from './replies.ts';
 import { Store } from './store.ts';
@@ -268,7 +268,7 @@ export class Rescue {
     if (!initial) return false;
     return this.locked(initial, async () => {
       const row = this.store.get(id)!;
-      if (row.status !== 'human' || this.store.suppressed(row.tenant, row.contact) || simpleIntent(text) === 'policy') return false;
+      if (row.status !== 'human' || this.store.suppressed(row.tenant, row.contact) || policyTopic(text)) return false;
       this.store.atomic(() => {
         const now = this.now();
         this.store.message(id, 'operator', text, now);

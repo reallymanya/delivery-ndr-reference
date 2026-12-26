@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Operations · Dellivery</title><link rel="stylesheet" href="/assets/style.css"><script defer src="/assets/app.js"></script></head>
+<body>
+<header class="top"><a class="wordmark" href="/"><span class="mark" aria-hidden="true">D</span> Dellivery <span class="subbrand">Operations</span></a><span id="refresh" role="status">Connecting…</span></header>
+<main class="shell">
+<section class="heading"><h1>Delivery recovery</h1><p>Review failed deliveries and step in when a customer needs help.</p></section>
+<section id="metrics" class="metrics" aria-label="Pilot metrics"></section>
+<div class="workspace">
+<section class="panel queue" aria-label="Case queue">
+<div class="panel-title"><h2>Cases</h2><span id="queue-caption" role="status"></span></div>
+<form class="filters" aria-label="Filter cases">
+<input id="search" type="search" placeholder="Search AWB or brand" aria-label="Search AWB or brand">
+<select id="status" aria-label="Status"><option value="">All statuses</option><option value="active">Active</option><option value="human">Needs ops</option><option value="resolved">Resolved</option><option value="closed">Closed</option><option value="opted_out">Opted out</option></select>
+<select id="reason" aria-label="Reason"><option value="">All reasons</option></select>
+<select id="language" aria-label="Language"><option value="">All languages</option><option value="en">English</option><option value="hinglish">Hinglish</option><option value="hi">Hindi</option><option value="ta">Tamil</option></select>
+</form>
+<div id="cases" class="cases"></div>
+<div class="paging"><button id="prev" type="button">Previous</button><span id="page"></span><button id="next" type="button">Next</button></div>
+</section>
+<section class="panel detail" aria-label="Case details">
+<div id="details-empty" class="empty"><h2>Select a case</h2><p>The conversation and shipment timeline will appear here.</p></div>
+<div id="detail-body" hidden>
+<div class="panel-title detail-title"><div><h2 id="awb"></h2><p id="meta"></p></div><span id="detail-status" class="badge"></span></div>
+<div class="actions"><a id="customer-link" target="_blank" rel="noopener noreferrer">Open customer chat ↗</a><button id="takeover" type="button">Take over</button></div>
+<p id="action-result" class="alert" role="status"></p>
+<div class="case-view"><section><h3>Conversation</h3><div class="thread" id="messages"></div>
+<form id="ops-reply" class="compose" hidden><input name="text" required maxlength="2000" aria-label="Operator reply" placeholder="Reply as operations"><button class="primary">Send</button></form></section>
+<section><h3>Shipment timeline</h3><ol id="timeline"></ol></section></div>
+</div>
+</section></div>
+</main></body>
+</html>

@@ -4,13 +4,15 @@ import type { Address, Slot } from './domain.ts';
 export type Intent = 'prepaid' | 'rto' | 'abuse' | 'policy' | 'redirect' | 'reschedule' | 'address' | 'unknown' | 'confirm';
 export const stopRequested = (text: string) => /^(?:stop|unsubscribe)(?:[.!\s]*$|\s+(?:bhejna\s+band\s+karo|messaging me|texting me)[.!\s]*$)/i.test(text.trim()) || /^(मैसेज बंद करो|செய்திகளை நிறுத்துங்கள்)[.!\s]*$/u.test(text.trim());
 
+export const policyTopic = (text: string) => /discount|refund|free delivery|free shipping|छूट|रिफंड|முற்றிலும் இலவச|தள்ளுபடி|பணத்தைத் திருப்பி/iu.test(text);
+
 export function simpleIntent(text: string): Intent {
   const value = text.trim().toLowerCase().replace(/[.!।]+$/u, '');
   if (/^(yes|yes[, ]+(correct|please|confirm|go ahead)|confirmed?|correct|go ahead|sure|ok(?:ay)?|haan(?:[, ]+(?:sahi hai|theek hai|kar do))?|han|ह[ाँां]+(?:[, ]+(?:सही है|ठीक है|कर दीजिए))?|सही है|ஆம்(?:[, ]+சரி)?|சரி)$/iu.test(value)) return 'confirm';
   if (/\b(incorrect|not correct|wrong time|wrong day|do not confirm|don't confirm|no|actually|instead)\b|नहीं|இல்லை/u.test(value) &&
       /\b(confirm|correct)\b|पुष्टि|உறுதி/u.test(value)) return 'unknown';
   if (/idiots?|go to hell|useless|pagal|bekaar|dimaag mat khao|बेकार|परेशान मत करो|பயனற்ற|தொல்லை செய்யாத/u.test(value)) return 'abuse';
-  if (/discount|refund|free delivery|छूट|रिफंड|தள்ளுபடி|பணத்தைத் திருப்பி/u.test(value)) return 'policy';
+  if (policyTopic(value)) return 'policy';
   if (/\b(never ordered|didn.t order|did not order|cancel (?:it|this|my order)|return (?:it|the parcel)|send it back|don.t want|do not want|order hi nahi kiya|nahi chahiye|wapas le jao|cancel karo)\b|नहीं चाहिए|वापस ले|ऑर्डर नहीं किया|रद्द कीजिए|வேண்டாம்|ஆர்டர் செய்யவில்லை|ரத்து செய்ய|திருப்பி அனுப்ப/u.test(value)) return 'rto';
   if (/\b(prepaid|pay online|online pay|upi link|payment link)\b|ऑनलाइन भुगतान|ஆன்லைனில் செலுத்த/u.test(value)) return 'prepaid';
   if (/\b(cricket|match kaun|phone batao|recommend a good phone|weather|football)\b|मैच कौन|மேட்ச் யார்/u.test(value)) return 'redirect';
@@ -23,7 +25,7 @@ export function readSlot(text: string, now: number) {
   const value = text.toLowerCase();
   const explicit = value.match(/\b\d{4}-\d{2}-\d{2}\b/)?.[0];
   const short = value.match(/\b(\d{1,2})[/-](\d{1,2})(?:[/-](\d{4}))?\b/);
-  const offset = /day after tomorrow|\bparso[n]?\b|परसों|परसों|நாளை மறுநாள்|நாளை மறுநாள்/u.test(value) ? 2
+  const offset = /day after tomorrow|\bparso[n]?\b|परसों|நாளை மறுநாள்/u.test(value) ? 2
     : /\b(tomorrow|kal)\b|कल|நாளை/u.test(value) ? 1
     : /\b(today|aaj)\b|आज|இன்று/u.test(value) ? 0 : undefined;
   const weekdays = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
@@ -42,7 +44,7 @@ export function readAddress(text: string, previous: Partial<Address> = {}): Part
   const pinMatch = value.match(/(?:pincode|pin(?: code)?|पिनकोड|பின்கோடு)\s*[:=-]?\s*(\d{3,9})|(?<!\d)(\d{5,6})(?!\d)/iu);
   const pincode = pinMatch?.[1] ?? pinMatch?.[2] ?? previous.pincode;
   if (pinMatch) value = value.slice(0, pinMatch.index).replace(/[\s,;]+$/u, '');
-  value = value.replace(/^.*?full address\s*:\s*/iu, '').replace(/^.*?(?:[.।]\s+)(?=(?:it is\s+)?(?:flat|plot|house|door|block|building|\d))/iu, '')
+  value = value.replace(/^(?:[^.।]*(?:address|घर का नंबर|ghar ka number|पता|முகவரி)[^.।]*)[.।]\s+/iu, '').replace(/^.*?full address\s*:\s*/iu, '').replace(/^.*?(?:[.।]\s+)(?=(?:it is\s+)?(?:flat|plot|house|door|block|building|\d))/iu, '')
     .replace(/^(?:it is|address\s*:|new address\s*:)\s*/iu, '');
   const parts = value.match(/^(.*?),\s*(?:near|landmark\s*[:=-]?)\s+(.+)$/iu)
     ?? value.match(/^(.*),\s*([^,]+?)\s+(?:ke paas|के पास|அருகில்)\s*[.]?$/iu);
