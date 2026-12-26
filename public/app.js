@@ -139,3 +139,19 @@ byId('ops-reply').onsubmit = async event => {
 };
 window.addEventListener('pagehide', () => clearTimeout(metricsTimer));
 void refresh();
+
+void api('sandbox-test').then(result => { byId('sandbox-test').hidden = !result.enabled; }).catch(() => {});
+byId('sandbox-create').onclick = async () => {
+  const button = byId('sandbox-create');
+  button.disabled = true;
+  try {
+    const result = await api('sandbox-test', {});
+    byId('sandbox-status').textContent = 'Sandbox created ' + result.awb + '. Waiting for automatic outreach.';
+    byId('search').value = result.awb;
+    filter();
+  } catch (error) {
+    byId('sandbox-status').textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+};

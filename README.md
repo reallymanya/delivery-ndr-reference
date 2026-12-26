@@ -41,3 +41,12 @@ APP_URL=https://your-deployment.example npm run smoke
 Provide the deployment’s dedicated sandbox key through `.env` or the environment. With `OPS_PASSWORD` set, the smoke test first waits for automatic outreach **without calling the eval routes**. It then runs the exact grader API and independently checks the sandbox shipment. A sandbox test shipment is created and rescheduled. Run the rest of [the acceptance checks](docs/acceptance.md) before submission.
 
 [Discovery note](docs/discovery.md) · [Acceptance checklist](docs/acceptance.md) · [AI walkthrough](docs/walkthrough.md)
+
+## Cloudflare Workers Free
+
+The Worker uses the same routes and rescue logic as the Docker build. A SQLite Durable Object stores the case data, TMS rate-limit timestamps and the poll checkpoint. The cron trigger arms the object's recurring alarm. The alarm polls a bounded batch of pages, sends due reminders and retries pending writes. It runs without a visitor or an evaluation request.
+
+1. Create a Worker on the **Workers Free** plan. Connect this repo or deploy with `npx wrangler deploy`. Use the root `wrangler.jsonc`; it declares the SQLite migration and cron trigger.
+2. Add `STORE_SECRET` (generate a fresh value of at least 32 characters) and `OPS_PASSWORD` as Worker secrets. Add `GROQ_API_KEY` as a secret if you want Groq fallback. Set `TMS_API_KEY` as a secret to use an existing sandbox tenant. The default configuration creates and saves a dedicated sandbox tenant if none is supplied.
+3. Deploy and wait for the scheduled trigger. Check `/healthz` for `automation_configured: true`. Use the public `workers.dev` URL.
+4. For a live automation check, temporarily set `PILOT_SMOKE_ENABLED=true`, deploy, and open `/ops`. Press **Create sandbox NDR**. It creates an NDR at Dellivery only. The case must appear in the queue later through scheduled polling. Open it and check the **Outreach sent** timeline event and the customer chat's opening message before calling either grader route. Turn off the smoke button when done.

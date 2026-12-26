@@ -44,16 +44,23 @@ export class Rescue {
     try {
       let page: number | null = 1;
       while (page) {
-        const result = await this.tms.page(key, page);
-        for (const event of result.events) {
-          if (this.start(event, key, 'pilot').created) count++;
-        }
+        const result = await this.pollPage(key, page);
+        count += result.created;
         page = result.next;
       }
       return count;
     } finally {
       this.pollRunning = false;
     }
+  }
+
+  async pollPage(key: string, page: number) {
+    const result = await this.tms.page(key, page);
+    let created = 0;
+    for (const event of result.events) {
+      if (this.start(event, key, 'pilot').created) created++;
+    }
+    return { created, next: result.next };
   }
 
   private locked<T>(row: Conversation, work: () => Promise<T>): Promise<T> {
@@ -225,7 +232,7 @@ export class Rescue {
     });
   }
 
-  async runJobs(lane: Conversation['lane'] = 'pilot') {
+  async runJobs(lane: Conversation['lane'] = 'pilot', maxPending = 20, maxDelivery = 3) {
     if (this.jobsRunning) return;
     this.jobsRunning = true;
     try {
@@ -246,12 +253,12 @@ export class Rescue {
           });
         });
       }
-      for (const { id } of this.store.pendingDue(now)) {
+      for (const { id } of this.store.pendingDue(now).slice(0, maxPending)) {
         const row = this.store.get(id)!;
         await this.locked(row, async () => { const op = this.store.pending(id); if (op && op.next_at <= now) await this.flush(this.store.get(id)!, false); });
       }
       if (lane === 'pilot') {
-        for (const { id } of this.store.deliveryChecksDue(now)) await this.checkDelivery(this.store.get(id)!, now);
+        for (const { id } of this.store.deliveryChecksDue(now).slice(0, maxDelivery)) await this.checkDelivery(this.store.get(id)!, now);
       }
     } finally {
       this.jobsRunning = false;

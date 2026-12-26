@@ -21,7 +21,8 @@ export function createApp(rescue: Rescue, settings: Settings) {
       }
       const method = req.method ?? 'GET';
       const body = ['GET', 'HEAD'].includes(method) ? undefined : Readable.toWeb(req) as ReadableStream<Uint8Array>;
-      const request = new Request(new URL(req.url ?? '/', 'http://localhost'), { method, headers, body, duplex: 'half' });
+      const init: RequestInit & { duplex: 'half' } = { method, headers, body, duplex: 'half' };
+      const request = new Request(new URL(req.url ?? '/', 'http://localhost'), init);
       const response = await routes(request);
       for (const [key, value] of response.headers) res.setHeader(key, value);
       res.writeHead(response.status);

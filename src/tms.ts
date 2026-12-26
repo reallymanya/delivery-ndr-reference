@@ -7,6 +7,7 @@ type Options = {
   attempts?: number;
   sleep?: (ms: number) => Promise<void>;
   now?: () => number;
+  rateState?: { available(key: string): number; reserve(key: string, until: number): void };
 };
 export class TmsError extends Error {
   status: number;
@@ -26,6 +27,7 @@ export class Tms {
       baseUrl: 'https://d2fx6o52qv8n2b.cloudfront.net',
       fetcher: fetch, spacingMs: 2050, attempts: 4,
       sleep: ms => new Promise(resolve => setTimeout(resolve, ms)), now: Date.now,
+      rateState: { available: key => this.available.get(key) ?? 0, reserve: (key, until) => { this.available.set(key, until); } },
       ...options
     };
   }
@@ -38,10 +40,10 @@ export class Tms {
   }
 
   private async send(key: string, path: string, body?: Action['body'], operationId?: string): Promise<unknown> {
-    const { baseUrl, fetcher, now, sleep, spacingMs, attempts } = this.options;
+    const { baseUrl, fetcher, now, sleep, spacingMs, attempts, rateState } = this.options;
     for (let attempt = 0; attempt < attempts; attempt++) {
-      const due = Math.max(now(), this.available.get(key) ?? 0);
-      this.available.set(key, due + spacingMs);
+      const due = Math.max(now(), rateState.available(key));
+      rateState.reserve(key, due + spacingMs);
       if (due > now()) await sleep(due - now());
       let response: Response | undefined;
       try {
@@ -73,7 +75,7 @@ export class Tms {
       const header = response?.headers.get('Retry-After');
       const wait = header ? (Number.isFinite(Number(header)) ? Number(header) * 1000 : Date.parse(header) - now()) : 0;
       const delay = Math.max(250 * 2 ** attempt + Math.random() * 100, wait || 0);
-      if (status === 429) this.available.set(key, Math.max(this.available.get(key) ?? 0, now() + delay));
+      if (status === 429) rateState.reserve(key, Math.max(rateState.available(key), now() + delay));
       if (delay > 15000) throw new TmsError(status);
       await sleep(delay);
     }

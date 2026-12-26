@@ -3,7 +3,7 @@ import { TmsError } from './tms.ts';
 import { policyTopic } from './intent.ts';
 import type { Rescue } from './rescue.ts';
 
-export type Settings = { pilotKey?: string; opsPassword?: string; evalEnabled: boolean };
+export type Settings = { pilotKey?: string; opsPassword?: string; evalEnabled: boolean; createSmokeNdr?: () => Promise<string> };
 class HttpError extends Error {
   status: number;
   constructor(status: number, message: string) { super(message); this.status = status; }
@@ -89,6 +89,14 @@ export function createRoutes(rescue: Rescue, settings: Settings, loadFile: FileL
           throw new HttpError(401, 'Operations sign-in required.');
         }
         if (method === 'GET' && path === '/ops') return fileResponse('ops.html');
+        if (path === '/api/ops/sandbox-test') {
+          if (!settings.createSmokeNdr) return json({ enabled: false });
+          if (method === 'GET') return json({ enabled: true });
+          if (method === 'POST') {
+            await body(req);
+            return json({ awb: await settings.createSmokeNdr() }, 201);
+          }
+        }
         if (method === 'GET' && path === '/api/ops/metrics') return json(store.metrics(tenant));
         if (method === 'GET' && path === '/api/ops/cases') {
           const page = Math.min(10000, Math.max(1, Math.floor(Number(url.searchParams.get('page')) || 1)));
