@@ -62,6 +62,20 @@ test('a changed slot gets a new confirmation and concurrent confirmations write 
   assert.equal(store.get(id)?.status, 'resolved');
 });
 
+test('common Hinglish refusal and confirmation replies produce one TMS return', async () => {
+  const { store, rescue, writes } = fixture();
+  for (const [index, request] of ['nahi chahiye', 'wapis bhejo'].entries()) {
+    const { id } = rescue.start({ ...event, ndr_id: `refusal-${index}`, reason_code: 'CUSTOMER_REFUSED' }, 'key', 'eval');
+    assert.match((await rescue.turn(id, request))[0], /confirm kijiye/i);
+    assert.equal(writes.length, index);
+    await rescue.turn(id, 'haa');
+    await rescue.turn(id, 'haa');
+    assert.equal(writes.length, index + 1);
+    assert.equal(writes[index].path, '/v1/shipments/awb1/rto');
+    assert.equal(store.get(id)?.outcome, 'rto');
+  }
+});
+
 test('checks pincode before proposing address changes and requires a fresh confirmation', async () => {
   const { rescue, writes } = fixture();
   const { id } = rescue.start({ ...event, reason_code: 'ADDRESS_ISSUE' }, 'key', 'eval');

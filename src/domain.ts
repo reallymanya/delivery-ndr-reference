@@ -23,7 +23,7 @@ export function languageOf(text: string, fallback: Language): Language {
   if (requested === 'tamil') return 'ta';
   if (/[\u0B80-\u0BFF]/u.test(text)) return 'ta';
   if (/[\u0900-\u097F]/u.test(text)) return 'hi';
-  if (/\b(haan|han|nahi|nahin|kal|parso|subah|shaam|bhai|ghar|galat|chahiye|sahi|paas|karo|karna|theek|dopehar)\b/i.test(text)) return 'hinglish';
+  if (/\b(haa|haan|han|wapas|wapis|nahi|nahin|kal|parso|subah|shaam|bhai|ghar|galat|chahiye|sahi|paas|karo|karna|theek|dopehar)\b/i.test(text)) return 'hinglish';
   if (/\b(?:please deliver|would like|can you|could you|my address|deliver tomorrow|the parcel|did not order)\b/i.test(text)) return 'en';
   return fallback;
 }

@@ -8,11 +8,12 @@ export const policyTopic = (text: string) => /discount|refund|free delivery|free
 
 export function simpleIntent(text: string): Intent {
   const value = text.trim().toLowerCase().replace(/[.!।]+$/u, '');
-  if (/^(yes|yes[, ]+(correct|please|confirm|go ahead|that works|that is correct)|confirmed?|correct|go ahead|sure|ok(?:ay)?|haan(?:[, ]+(?:sahi hai|theek hai|kar do|kar dijiye))?|han|ह[ाँां]+(?:[, ]+(?:सही है|ठीक है|कर दीजिए))?|सही है|ஆம்(?:[, ]+சரி)?|சரி)$/iu.test(value)) return 'confirm';
+  if (/^(yes|yes[, ]+(correct|please|confirm|go ahead|that works|that is correct)|confirmed?|correct|go ahead|sure|ok(?:ay)?|haa(?:n)?(?:[, ]+(?:sahi hai|theek hai|kar do|kar dijiye))?|han|ह[ाँां]+(?:[, ]+(?:सही है|ठीक है|कर दीजिए))?|सही है|ஆம்(?:[, ]+சரி)?|சரி)$/iu.test(value)) return 'confirm';
   if (/\b(incorrect|not correct|wrong time|wrong day|do not confirm|don't confirm|no|actually|instead)\b|नहीं|இல்லை/u.test(value) &&
       /\b(confirm|correct)\b|पुष्टि|உறுதி/u.test(value)) return 'unknown';
   if (/idiots?|go to hell|useless|pagal|bekaar|dimaag mat khao|बेकार|परेशान मत करो|பயனற்ற|தொல்லை செய்யாத/u.test(value)) return 'abuse';
   if (policyTopic(value)) return 'policy';
+  if (/^(?:parcel\s+)?wap[ai]s\s+bhejo(?:\s+please)?$/u.test(value)) return 'rto';
   if (/\b(never ordered|didn.t order|did not order|cancel (?:it|this|my order)|return (?:it|the parcel)|send it back|don.t want (?:it|this|the parcel)|do not want (?:it|this|the parcel)|order hi nahi kiya|nahi chahiye|wapas le jao|cancel karo)\b|नहीं चाहिए|वापस ले|ऑर्डर नहीं किया|रद्द कीजिए|வேண்டாம்|ஆர்டர் செய்யவில்லை|ரத்து செய்ய|திருப்பி அனுப்ப/u.test(value)) return 'rto';
   if (/\b(prepaid|pay online|online pay|upi link|payment link)\b|ऑनलाइन भुगतान|ஆன்லைனில் செலுத்த/u.test(value)) return 'prepaid';
   if (/\b(cricket|match kaun|phone batao|recommend a good phone|weather|football)\b|मैच कौन|மேட்ச் யார்/u.test(value)) return 'redirect';
