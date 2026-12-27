@@ -67,7 +67,7 @@ export class RescueStore {
     if (this.db.prepare('SELECT 1 FROM tenant_keys WHERE tenant=?').get(tenant)) return tenant;
     const iv = randomBytes(12);
     const cipher = createCipheriv('aes-256-gcm', this.secret, iv);
-    const body = Buffer.concat([cipher.update(key), cipher.final()]);
+    const body = Buffer.concat([cipher.update(Buffer.from(key, 'utf8')), cipher.final()]);
     const credential = Buffer.concat([iv, cipher.getAuthTag(), body]).toString('base64');
     this.db.prepare('INSERT OR IGNORE INTO tenant_keys VALUES (?,?)').run(tenant, credential);
     return tenant;
