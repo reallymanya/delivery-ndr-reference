@@ -55,6 +55,7 @@ const responseMessages = (messages: string[]) => ({ messages: messages.map(text 
 export function createRoutes(rescue: Rescue, settings: Settings, loadFile: FileLoader) {
   const { store, tms } = rescue;
   const tenant = settings.pilotKey ? store.register(settings.pilotKey) : undefined;
+  let metricsSnapshot: { expires: number; value: ReturnType<typeof store.metrics> } | undefined;
   return async (req: Request): Promise<Response> => {
     const headers = new Headers({
       'Cache-Control': 'no-store',
@@ -97,7 +98,13 @@ export function createRoutes(rescue: Rescue, settings: Settings, loadFile: FileL
             return json({ awb: await settings.createSmokeNdr() }, 201);
           }
         }
-        if (method === 'GET' && path === '/api/ops/metrics') return json(store.metrics(tenant));
+        if (method === 'GET' && path === '/api/ops/metrics') {
+          const now = Date.now();
+          if (!metricsSnapshot || now >= metricsSnapshot.expires) {
+            metricsSnapshot = { expires: now + 5 * 60_000, value: store.metrics(tenant) };
+          }
+          return json(metricsSnapshot.value);
+        }
         if (method === 'GET' && path === '/api/ops/cases') {
           const page = Math.min(10000, Math.max(1, Math.floor(Number(url.searchParams.get('page')) || 1)));
           const filter = (key: string) => (url.searchParams.get(key) ?? '').slice(0, 100);

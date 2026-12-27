@@ -6,6 +6,7 @@ const error = document.getElementById('chat-error');
 const button = form.querySelector('button');
 let seen = '';
 let version = 0;
+let canReceiveReplies = true;
 const time = new Intl.DateTimeFormat('en-IN', { timeStyle: 'short', timeZone: 'Asia/Kolkata' });
 async function chat(path = '', data) {
   const options = data ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) } : {};
@@ -23,6 +24,7 @@ async function update() {
       active: 'Automated delivery assistant', human: 'Awaiting a reply from delivery operations', resolved: 'Request resolved',
       closed: 'Conversation closed', opted_out: 'Messages stopped'
     })[data.status] || '';
+    canReceiveReplies = data.status === 'active' || data.status === 'human';
     form.hidden = ['closed', 'opted_out'].includes(data.status);
     if (data.status === 'resolved') form.elements.text.placeholder = 'Send STOP to opt out';
     const snapshot = JSON.stringify(data.messages);
@@ -50,5 +52,10 @@ form.onsubmit = async event => {
   catch (failure) { error.textContent = failure.message; }
   finally { button.disabled = false; }
 };
-setInterval(() => void update(), 4000);
+setInterval(() => {
+  if (!document.hidden && canReceiveReplies) void update();
+}, 5000);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) void update();
+});
 void update();

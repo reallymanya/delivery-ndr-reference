@@ -37,14 +37,18 @@ export class RescueStore {
         UNIQUE (tenant, ndr_id, lane)
       );
       CREATE INDEX IF NOT EXISTS case_due ON conversations(lane,status,reminder_at);
+      CREATE INDEX IF NOT EXISTS pilot_queue_order ON conversations(tenant,created_at DESC,id DESC) WHERE lane='pilot';
+      CREATE INDEX IF NOT EXISTS shipment_cases ON conversations(tenant,lane,awb);
       CREATE TABLE IF NOT EXISTS messages (
         seq INTEGER PRIMARY KEY, conversation_id TEXT NOT NULL REFERENCES conversations(id),
         role TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL
       );
+      CREATE INDEX IF NOT EXISTS conversation_messages ON messages(conversation_id,seq);
       CREATE TABLE IF NOT EXISTS timeline (
         seq INTEGER PRIMARY KEY, conversation_id TEXT NOT NULL REFERENCES conversations(id),
         event TEXT NOT NULL, detail TEXT NOT NULL, at INTEGER NOT NULL
       );
+      CREATE INDEX IF NOT EXISTS conversation_events ON timeline(conversation_id,seq);
       CREATE TABLE IF NOT EXISTS operations (
         id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL REFERENCES conversations(id),
         action TEXT NOT NULL, state TEXT NOT NULL, next_at INTEGER NOT NULL

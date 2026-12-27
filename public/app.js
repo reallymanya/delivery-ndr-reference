@@ -12,7 +12,9 @@ let page = 1;
 let queueVersion = 0;
 let detailsVersion = 0;
 let filterTimer;
-let metricsTimer;
+let refreshTimer;
+let nextQueueAt = 0;
+let nextMetricsAt = 0;
 
 function el(tag, text, className) {
   const node = document.createElement(tag);
@@ -56,6 +58,8 @@ async function queue() {
   });
   const { cases } = await api('cases?' + params);
   if (version !== queueVersion) return;
+  const filtered = page > 1 || fieldIds.some(id => byId(id).value !== '');
+  nextQueueAt = Date.now() + (filtered ? 120_000 : 30_000);
   byId('queue-caption').textContent = cases.length ? cases.length + ' on this page' : '';
   byId('page').textContent = 'Page ' + page;
   byId('prev').disabled = page === 1;
@@ -109,10 +113,23 @@ async function detail() {
 function report(error) { byId('refresh').textContent = error.message || 'Could not refresh'; }
 async function refresh() {
   try {
-    await Promise.all([api('metrics').then(metrics), queue(), detail()]);
-    byId('refresh').textContent = 'Updated ' + time.format(Date.now()) + ' IST';
+    if (document.hidden) return;
+    const now = Date.now();
+    const requests = [];
+    if (now >= nextMetricsAt) {
+      requests.push(api('metrics').then(data => {
+        metrics(data);
+        nextMetricsAt = Date.now() + 5 * 60_000;
+      }));
+    }
+    if (now >= nextQueueAt) requests.push(queue());
+    if (selection) requests.push(detail());
+    if (requests.length) {
+      await Promise.all(requests);
+      byId('refresh').textContent = 'Updated ' + time.format(Date.now()) + ' IST';
+    }
   } catch (error) { report(error); }
-  finally { metricsTimer = setTimeout(refresh, 6000); }
+  finally { refreshTimer = setTimeout(refresh, 15_000); }
 }
 function filter() { page = 1; clearTimeout(filterTimer); filterTimer = setTimeout(() => void queue().catch(report), 160); }
 for (const id of fieldIds) byId(id).addEventListener(id === 'search' ? 'input' : 'change', filter);
@@ -137,7 +154,7 @@ byId('ops-reply').onsubmit = async event => {
   catch (error) { byId('action-result').textContent = error.message; }
   finally { button.disabled = false; }
 };
-window.addEventListener('pagehide', () => clearTimeout(metricsTimer));
+window.addEventListener('pagehide', () => clearTimeout(refreshTimer));
 void refresh();
 
 void api('sandbox-test').then(result => { byId('sandbox-test').hidden = !result.enabled; }).catch(() => {});
