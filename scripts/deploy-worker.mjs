@@ -58,7 +58,11 @@ const previous = await activeVersion();
 if (!await healthy(3)) throw new Error('The current version is unhealthy. Release cancelled.');
 console.log('Inheriting encrypted bindings from active version', previous);
 const releaseTag = 'git-' + execFileSync('git', ['rev-parse', '--short=12', 'HEAD'], { encoding: 'utf8' }).trim();
-execFileSync('npx', ['--yes', 'wrangler@4.92.0', 'versions', 'upload', '--tag', releaseTag], { stdio: 'inherit' });
+execFileSync('npx', ['--yes', 'wrangler@4.92.0', 'versions', 'upload', '--tag', releaseTag], {
+  stdio: ['ignore', 'inherit', 'inherit'],
+  env: { ...process.env, CI: 'true' },
+  timeout: 120_000
+});
 
 const uploaded = await cloud(latest);
 if (uploaded.annotations?.['workers/tag'] !== releaseTag || !uploaded.id) {
