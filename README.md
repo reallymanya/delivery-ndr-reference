@@ -51,3 +51,23 @@ npm start
 ```
 
 Set `TMS_API_KEY` for polling, `OPS_PASSWORD` for the console, and `EVAL_ENABLED=true` for the grader endpoints. The optional `GROQ_API_KEY` enables intent classification. For a persistent Node deployment, use one process with `DB_PATH` on a mounted volume and a stable `STORE_SECRET` of at least 32 characters. On Cloudflare, `wrangler.jsonc` defines the Worker, cron, and SQLite Durable Object. Keep secrets out of the repository and preserve the deployed `STORE_SECRET` across releases so the Worker can read the stored TMS credential. Check `/healthz` for `automation_configured: true` after a deployment.
+
+## Submission status and test access
+
+| Area | Status |
+| --- | --- |
+| Automatic outreach | Verified on the hosted sandbox for AWB `DLVS7D6D8921` before calling the grader API. |
+| Conversation outcomes and safe retries | Covered by the local tests and a 300-conversation replay with a simulated TMS. The live late-reply regression test is pending. |
+| Ops console and customer chat | Customer chat uses its shipment link. The ops username is `ops`. Set the password with `OPS_PASSWORD` using [.env.example](.env.example) locally, or share the hosted password privately if reviewers need it. |
+| Hosted availability at submission | Cloudflare temporarily blocked the Worker after its daily free-tier database quota was reached. |
+| Bonuses | TMS pincode serviceability and Hindi/Tamil script replies are implemented. Outbound voice calls are outside scope. |
+
+## AI usage log
+
+| Where AI helped | How it was checked |
+| --- | --- |
+| Codex helped draft and revise the integration, conversation logic, tests, and deployment configuration. | We checked the TMS contract, ran the regression tests and replay harness, and verified a fresh automatic outreach case against the real sandbox. |
+| Codex helped diagnose live deployment and chat failures. | We compared actual chat responses, deployment versions, health results, and Cloudflare logs. A code or build result alone was insufficient evidence of live behavior. |
+| Optional Groq classification can suggest a supported intent when rules cannot resolve the message. | The model receives restricted input. Typed validation, the customer's confirmation, the TMS outcome and idempotent writes are handled in application code. The reported 300-case replay ran with the rules and a simulated TMS. |
+
+[Architecture, data model and trade-offs](ARCHITECTURE.md)
