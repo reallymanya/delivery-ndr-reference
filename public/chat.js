@@ -20,7 +20,7 @@ async function update() {
     const data = await chat();
     if (current !== version) return;
     state.textContent = ({
-      active: 'Automated delivery assistant', human: 'Delivery operations', resolved: 'Request resolved',
+      active: 'Automated delivery assistant', human: 'Awaiting a reply from delivery operations', resolved: 'Request resolved',
       closed: 'Conversation closed', opted_out: 'Messages stopped'
     })[data.status] || '';
     form.hidden = ['closed', 'opted_out'].includes(data.status);

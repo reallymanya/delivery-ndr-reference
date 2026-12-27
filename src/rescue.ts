@@ -87,10 +87,17 @@ export class Rescue {
       const stop = stopRequested(text);
       if (row.status === 'opted_out' || (!stop && this.store.suppressed(row.tenant, row.contact))) return [];
       if (!stop && terminal(row)) return [];
+      const resume = !stop && row.status === 'human' && row.outcome === 'no_reply'
+        && !this.store.timeline(id).some(({ event }) => event === 'operator_takeover' || event === 'operator_reply');
+      if (resume) {
+        row.status = 'active';
+        row.outcome = null;
+      }
       this.store.atomic(() => {
         this.store.message(id, 'customer', text, now);
         this.store.audit(id, 'customer_message', '', now);
-        this.store.update(id, { language, customer_at: now });
+        this.store.update(id, { language, customer_at: now, status: row.status, outcome: row.outcome });
+        if (resume) this.store.audit(id, 'automation_resumed', 'Customer replied before an operator took over', now);
       });
       row.language = language;
 

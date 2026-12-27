@@ -62,6 +62,25 @@ test('a changed slot gets a new confirmation and concurrent confirmations write 
   assert.equal(store.get(id)?.status, 'resolved');
 });
 
+test('a late reply resumes an unclaimed case and leaves a claimed case with operations', async () => {
+  const { store, rescue, step, writes } = fixture();
+  const { id } = rescue.start({ ...event, reason_code: 'FUTURE_DELIVERY_REQUESTED' }, 'key', 'pilot');
+  const claimed = rescue.start({ ...event, ndr_id: 'claimed', reason_code: 'FUTURE_DELIVERY_REQUESTED' }, 'key', 'pilot').id;
+  step();
+  await rescue.runJobs();
+  step();
+  await rescue.runJobs();
+  assert.equal(store.get(id)?.status, 'human');
+  assert.equal(await rescue.takeover(claimed), true);
+  assert.match((await rescue.turn(id, 'kal'))[0], /subah/);
+  assert.match((await rescue.turn(id, 'subah'))[0], /confirm kijiye/i);
+  assert.deepEqual(await rescue.turn(claimed, 'kal subah'), []);
+  assert.equal(store.get(claimed)?.status, 'human');
+  assert.equal(store.get(id)?.status, 'active');
+  assert.equal(store.timeline(id).filter(({ event }) => event === 'automation_resumed').length, 1);
+  assert.equal(writes.length, 0);
+});
+
 test('common Hinglish refusal and confirmation replies produce one TMS return', async () => {
   const { store, rescue, writes } = fixture();
   for (const [index, request] of ['nahi chahiye', 'wapis bhejo'].entries()) {
